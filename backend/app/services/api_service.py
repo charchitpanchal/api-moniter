@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models.monitored_api import MonitoredApi
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories import api_repository
 from app.exceptions.custom import NotFoundException, ForbiddenException
 from app.schemas.monitored_api import MonitoredApiCreate, MonitoredApiUpdate
@@ -23,12 +23,14 @@ def get_owned_api_or_404(db: Session, user: User, api_id: int) -> MonitoredApi:
     api = api_repository.get_api_by_id(db, api_id)
     if api is None:
         raise NotFoundException(detail="Monitored API not found")
-    if api.user_id != user.id:
+    if api.user_id != user.id and getattr(user, "role", None) != UserRole.ADMIN:
         raise ForbiddenException(detail="You do not own this monitored API")
     return api
 
 
 def list_monitored_apis(db: Session, user: User) -> list[MonitoredApi]:
+    if getattr(user, "role", None) == UserRole.ADMIN:
+        return db.query(MonitoredApi).all()
     return api_repository.list_apis_for_user(db, user.id)
 
 

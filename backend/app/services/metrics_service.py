@@ -1,5 +1,5 @@
+import numpy as np
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 from app.models.api_check import ApiCheck
 from app.schemas.metrics import ApiMetrics, ApiStatus
 from app.models.monitored_api import MonitoredApi
@@ -21,15 +21,21 @@ def _calculate_metrics_from_db(db: Session, api_id: int) -> ApiMetrics:
             average_response_time=None,
             min_response_time=None,
             max_response_time=None,
+            p50_response_time=None,
+            p95_response_time=None,
+            p99_response_time=None,
         )
 
     successful = sum(1 for c in checks if c.success)
     failed = total - successful
 
     response_times = [c.response_time for c in checks if c.response_time is not None]
-    avg_rt = round(sum(response_times) / len(response_times), 2) if response_times else None
-    min_rt = round(min(response_times), 2) if response_times else None
-    max_rt = round(max(response_times), 2) if response_times else None
+    avg_rt = round(float(np.mean(response_times)), 2) if response_times else None
+    min_rt = round(float(np.min(response_times)), 2) if response_times else None
+    max_rt = round(float(np.max(response_times)), 2) if response_times else None
+    p50_rt = round(float(np.percentile(response_times, 50)), 2) if response_times else None
+    p95_rt = round(float(np.percentile(response_times, 95)), 2) if response_times else None
+    p99_rt = round(float(np.percentile(response_times, 99)), 2) if response_times else None
 
     uptime_pct = round((successful / total) * 100, 2)
     error_rate = round((failed / total) * 100, 2)
@@ -44,6 +50,9 @@ def _calculate_metrics_from_db(db: Session, api_id: int) -> ApiMetrics:
         average_response_time=avg_rt,
         min_response_time=min_rt,
         max_response_time=max_rt,
+        p50_response_time=p50_rt,
+        p95_response_time=p95_rt,
+        p99_response_time=p99_rt,
     )
 
 
@@ -58,25 +67,37 @@ async def calculate_metrics(db: Session, api_id: int) -> ApiMetrics:
 
 
 def _get_current_status_from_db(db: Session, api: MonitoredApi) -> ApiStatus:
-    last_check = (
+    if not api.active:
+        current_status = "PAUSED"
+    else:
+        last_check = (
+            db.query(ApiCheck)
+            .filter(ApiCheck.api_id == api.id)
+            .order_by(ApiCheck.checked_at.desc())
+            .first()
+        )
+
+        if last_check is None:
+            current_status = "PENDING"
+        elif not last_check.success:
+            current_status = "DOWN"
+        elif last_check.response_time and last_check.response_time > 1500:
+            current_status = "DEGRADED"
+        else:
+            current_status = "HEALTHY"
+
+    last_check_rec = (
         db.query(ApiCheck)
         .filter(ApiCheck.api_id == api.id)
         .order_by(ApiCheck.checked_at.desc())
         .first()
     )
 
-    if last_check is None:
-        current_status = "UNKNOWN"
-    elif last_check.success:
-        current_status = "HEALTHY"
-    else:
-        current_status = "DOWN"
-
     return ApiStatus(
         api_id=api.id,
         active=api.active,
-        last_check_success=last_check.success if last_check else None,
-        last_checked_at=last_check.checked_at.isoformat() if last_check else None,
+        last_check_success=last_check_rec.success if last_check_rec else None,
+        last_checked_at=last_check_rec.checked_at.isoformat() if last_check_rec else None,
         current_status=current_status,
     )
 

@@ -1,5 +1,6 @@
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from app.models.incident import Incident, IncidentStatus
+from app.models.incident import Incident, IncidentStatus, IncidentSeverity
 
 
 def get_open_incident_for_api(db: Session, api_id: int) -> Incident | None:
@@ -13,13 +14,14 @@ def get_open_incident_for_api(db: Session, api_id: int) -> Incident | None:
     )
 
 
-def create_incident(db: Session, api_id: int, severity, last_error: str) -> Incident:
+def create_incident(db: Session, api_id: int, severity: IncidentSeverity, last_error: str) -> Incident:
     incident = Incident(
         api_id=api_id,
         status=IncidentStatus.OPEN,
         severity=severity,
         failure_count=1,
         last_error=last_error,
+        started_at=datetime.now(timezone.utc),
     )
     db.add(incident)
     db.commit()
@@ -27,7 +29,7 @@ def create_incident(db: Session, api_id: int, severity, last_error: str) -> Inci
     return incident
 
 
-def increment_incident(db: Session, incident: Incident, severity, last_error: str) -> Incident:
+def increment_incident(db: Session, incident: Incident, severity: IncidentSeverity, last_error: str) -> Incident:
     incident.failure_count += 1
     incident.severity = severity
     incident.last_error = last_error
@@ -37,11 +39,15 @@ def increment_incident(db: Session, incident: Incident, severity, last_error: st
 
 
 def resolve_incident(db: Session, incident: Incident) -> Incident:
-    from datetime import datetime
-
+    resolved = datetime.now(timezone.utc)
     incident.status = IncidentStatus.RESOLVED
-    incident.resolved_at = datetime.utcnow()
-    incident.resolution_time = (incident.resolved_at - incident.started_at).total_seconds()
+    incident.resolved_at = resolved
+
+    started = incident.started_at
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+
+    incident.resolution_time = max((resolved - started).total_seconds(), 0)
     db.commit()
     db.refresh(incident)
     return incident

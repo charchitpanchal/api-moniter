@@ -22,3 +22,4 @@ class IncidentOut(BaseModel):
 
 class IncidentUpdate(BaseModel):
     status: Optional[IncidentStatus] = None
+    notes: Optional[str] = None

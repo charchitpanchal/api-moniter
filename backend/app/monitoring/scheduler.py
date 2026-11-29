@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -5,12 +6,14 @@ from app.db.database import SessionLocal
 from app.models.monitored_api import MonitoredApi
 from app.models.api_check import ApiCheck
 from app.services.monitoring_service import run_check_for_api
+from app.cache.client import redis_client
 
 logger = logging.getLogger("monitoring.scheduler")
 
 scheduler = AsyncIOScheduler()
 
-TICK_INTERVAL_SECONDS = 10  # how often the scheduler wakes up to check "is anyone due?"
+TICK_INTERVAL_SECONDS = 10
+MAX_CONCURRENT_CHECKS = 10
 
 
 def _get_last_checked_at(db, api_id: int) -> datetime | None:
@@ -20,40 +23,68 @@ def _get_last_checked_at(db, api_id: int) -> datetime | None:
         .order_by(ApiCheck.checked_at.desc())
         .first()
     )
-    return last_check.checked_at if last_check else None
+    if not last_check or not last_check.checked_at:
+        return None
+    checked_at = last_check.checked_at
+    if checked_at.tzinfo is None:
+        checked_at = checked_at.replace(tzinfo=timezone.utc)
+    return checked_at
 
 
 def _is_due(api: MonitoredApi, last_checked_at: datetime | None) -> bool:
     if last_checked_at is None:
-        return True  # never checked before -> due immediately
+        return True
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     elapsed = (now - last_checked_at).total_seconds()
     return elapsed >= api.monitoring_interval
 
 
+async def _safe_run_check(semaphore: asyncio.Semaphore, api_id: int):
+    async with semaphore:
+        db = SessionLocal()
+        try:
+            api = db.query(MonitoredApi).filter(MonitoredApi.id == api_id, MonitoredApi.active == True).first()  # noqa: E712
+            if api:
+                await run_check_for_api(db, api)
+        except Exception as e:
+            logger.error(f"Scheduled check failed for API id={api_id}: {e}")
+        finally:
+            db.close()
+
+
 async def run_due_checks():
     """
-    Runs every TICK_INTERVAL_SECONDS. Looks at all active MonitoredApi
-    records and runs a health check for any that are due based on
-    their individual monitoring_interval.
+    Runs every TICK_INTERVAL_SECONDS. Uses Redis distributed lock
+    to prevent duplicate checks across multi-worker deployments.
+    Executes due checks concurrently bounded by a semaphore.
     """
+    # 1. Distributed lock attempt
+    try:
+        acquired = await redis_client.set("scheduler:master_lock", "locked", nx=True, ex=8)
+        if not acquired:
+            return  # Another worker is already executing this tick
+    except Exception:
+        pass  # Redis unavailable -> fail-open locally
+
     db = SessionLocal()
+    due_api_ids = []
     try:
         active_apis = db.query(MonitoredApi).filter(MonitoredApi.active == True).all()  # noqa: E712
-
         for api in active_apis:
-            last_checked_at = _get_last_checked_at(db, api.id)
-
-            if _is_due(api, last_checked_at):
-                logger.info(f"Running scheduled check for API id={api.id} ({api.name})")
-                try:
-                    await run_check_for_api(db, api)
-                except Exception as e:
-                    # A single failing check must never take down the whole scheduler loop
-                    logger.error(f"Scheduled check failed for API id={api.id}: {e}")
+            last_checked = _get_last_checked_at(db, api.id)
+            if _is_due(api, last_checked):
+                due_api_ids.append(api.id)
     finally:
         db.close()
+
+    if not due_api_ids:
+        return
+
+    logger.info(f"Running concurrent checks for {len(due_api_ids)} due APIs: {due_api_ids}")
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHECKS)
+    tasks = [_safe_run_check(semaphore, api_id) for api_id in due_api_ids]
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def start_scheduler():
@@ -64,8 +95,9 @@ def start_scheduler():
         id="monitoring_tick",
         replace_existing=True,
     )
-    scheduler.start()
-    logger.info("Monitoring scheduler started.")
+    if not scheduler.running:
+        scheduler.start()
+        logger.info("Monitoring scheduler started.")
 
 
 def stop_scheduler():

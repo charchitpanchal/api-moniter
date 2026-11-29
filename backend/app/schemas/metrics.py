@@ -12,6 +12,9 @@ class ApiMetrics(BaseModel):
     average_response_time: Optional[float] = None
     min_response_time: Optional[float] = None
     max_response_time: Optional[float] = None
+    p50_response_time: Optional[float] = None
+    p95_response_time: Optional[float] = None
+    p99_response_time: Optional[float] = None
 
 
 class ApiStatus(BaseModel):
@@ -19,4 +22,4 @@ class ApiStatus(BaseModel):
     active: bool
     last_check_success: Optional[bool] = None
     last_checked_at: Optional[str] = None
-    current_status: str  # "HEALTHY" | "DOWN" | "UNKNOWN"
+    current_status: str  # "HEALTHY" | "DOWN" | "DEGRADED" | "PAUSED" | "PENDING" | "UNKNOWN"

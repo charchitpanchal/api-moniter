@@ -4,7 +4,7 @@ import { listIncidents, analyzeIncident } from "../api/incidents";
 export function useIncidents() {
   return useQuery({
     queryKey: ["incidents"],
-    queryFn: listIncidents,
+    queryFn: () => listIncidents(),
     refetchInterval: 15000,
   });
 }

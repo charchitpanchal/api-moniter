@@ -1,7 +1,11 @@
 import time
 import httpx
 from dataclasses import dataclass
+from fastapi import HTTPException
 from app.models.monitored_api import MonitoredApi
+from app.core.ssrf import validate_url_safe
+
+MAX_RESPONSE_BYTES = 1024 * 1024  # 1 MB max response body
 
 
 @dataclass
@@ -16,19 +20,65 @@ class CheckResult:
 async def perform_health_check(api: MonitoredApi) -> CheckResult:
     """
     Sends a real HTTP request to the monitored API's URL and returns
-    a structured result. Never raises — all failure modes are captured
-    and returned as a CheckResult so the caller can always save a record.
+    a structured result. Enforces SSRF safety, redirect inspection,
+    and size limits. Never raises uncaught exceptions.
     """
     start = time.perf_counter()
 
+    # Step 1: SSRF Validation
     try:
-        async with httpx.AsyncClient(timeout=api.timeout) as client:
-            response = await client.request(
+        validate_url_safe(api.url)
+    except HTTPException as e:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return CheckResult(
+            status_code=None,
+            response_time=round(elapsed_ms, 2),
+            success=False,
+            error_message=f"SSRF Protection: {e.detail}",
+            timeout=False,
+        )
+    except Exception as e:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return CheckResult(
+            status_code=None,
+            response_time=round(elapsed_ms, 2),
+            success=False,
+            error_message=f"URL validation failed: {str(e)}",
+            timeout=False,
+        )
+
+    # Step 2: Safe HTTP execution with redirect verification
+    try:
+        # Custom redirect validator event hook
+        async def on_redirect(response: httpx.Response):
+            if response.has_redirect_location and response.headers.get("Location"):
+                next_url = str(response.next_request.url) if response.next_request else response.headers["Location"]
+                validate_url_safe(next_url)
+
+        timeout = min(max(api.timeout, 1), 30)  # Bound between 1s and 30s
+        limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=True,
+            event_hooks={"response": [on_redirect]},
+            limits=limits,
+        ) as client:
+            request = client.build_request(
                 method=api.method,
                 url=api.url,
                 headers=api.headers or None,
                 json=api.request_body or None,
             )
+            response = await client.send(request, stream=True)
+            
+            # Read at most MAX_RESPONSE_BYTES
+            content_bytes = bytearray()
+            async for chunk in response.aiter_bytes(chunk_size=8192):
+                content_bytes.extend(chunk)
+                if len(content_bytes) > MAX_RESPONSE_BYTES:
+                    break
+            await response.aclose()
 
         elapsed_ms = (time.perf_counter() - start) * 1000
         success = response.status_code == api.expected_status_code
@@ -69,7 +119,6 @@ async def perform_health_check(api: MonitoredApi) -> CheckResult:
         )
 
     except httpx.RequestError as e:
-        # Covers DNS failures, invalid URLs, and other transport-level errors
         elapsed_ms = (time.perf_counter() - start) * 1000
         return CheckResult(
             status_code=None,
@@ -79,8 +128,17 @@ async def perform_health_check(api: MonitoredApi) -> CheckResult:
             timeout=False,
         )
 
+    except HTTPException as e:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return CheckResult(
+            status_code=None,
+            response_time=round(elapsed_ms, 2),
+            success=False,
+            error_message=f"Security check failed: {e.detail}",
+            timeout=False,
+        )
+
     except Exception as e:
-        # Last-resort catch-all so monitoring NEVER crashes the app
         elapsed_ms = (time.perf_counter() - start) * 1000
         return CheckResult(
             status_code=None,

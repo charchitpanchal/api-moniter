@@ -1,20 +1,44 @@
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from app.models.incident import Incident
 from app.models.api_check import ApiCheck
 from app.ai.schemas import IncidentContext
 
-RECENT_ERRORS_LIMIT = 5  # keep prompts concise — see Day 21 cost-control rules
+RECENT_ERRORS_LIMIT = 5
+
+SENSITIVE_PATTERNS = [
+    re.compile(r"(bearer\s+)[a-zA-Z0-9_\-\.]+", re.IGNORECASE),
+    re.compile(r"(api[_-]?key\s*[:=]\s*)[a-zA-Z0-9_\-]+", re.IGNORECASE),
+    re.compile(r"(password\s*[:=]\s*)[^\s,;]+", re.IGNORECASE),
+    re.compile(r"(secret\s*[:=]\s*)[^\s,;]+", re.IGNORECASE),
+]
+
+
+def sanitize_untrusted_text(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = text
+    for pattern in SENSITIVE_PATTERNS:
+        cleaned = pattern.sub(r"\1[REDACTED]", cleaned)
+    # Neutralize prompt injection attempts
+    cleaned = (
+        cleaned.replace("```", "")
+        .replace("<system>", "")
+        .replace("</system>", "")
+        .replace("<assistant>", "")
+        .replace("ignore previous instructions", "[neutralized]")
+    )
+    return cleaned[:400]
 
 
 def build_incident_context(db: Session, incident: Incident) -> IncidentContext:
     """
     Gathers everything the AI needs from the database and packages it
-    into a clean, structured IncidentContext. This is the ONLY place
-    that reads raw DB models to build AI input — the AI module itself
-    never touches SQLAlchemy models directly.
+    into a sanitized, structured IncidentContext. Redacts secrets and protects
+    against prompt injection.
     """
-    api = incident.api  # relationship already defined in Day 2's models
+    api = incident.api
 
     recent_checks = (
         db.query(ApiCheck)
@@ -25,7 +49,9 @@ def build_incident_context(db: Session, incident: Incident) -> IncidentContext:
     )
 
     recent_errors = [
-        check.error_message for check in recent_checks if check.error_message
+        sanitize_untrusted_text(check.error_message)
+        for check in recent_checks
+        if check.error_message
     ]
 
     last_check = (
@@ -35,8 +61,14 @@ def build_incident_context(db: Session, incident: Incident) -> IncidentContext:
         .first()
     )
 
-    end_time = incident.resolved_at or datetime.utcnow()
-    duration_seconds = (end_time - incident.started_at).total_seconds()
+    end_time = incident.resolved_at or datetime.now(timezone.utc)
+    started = incident.started_at
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    if end_time.tzinfo is None:
+        end_time = end_time.replace(tzinfo=timezone.utc)
+
+    duration_seconds = max((end_time - started).total_seconds(), 0)
 
     return IncidentContext(
         api_name=api.name,

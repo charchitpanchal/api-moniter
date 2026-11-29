@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, HttpUrl, Field, field_validator, ConfigDict
+from app.core.ssrf import validate_url_safe
 
-VALID_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
+VALID_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"}
 
 
 class MonitoredApiCreate(BaseModel):
@@ -10,8 +11,8 @@ class MonitoredApiCreate(BaseModel):
     url: HttpUrl
     method: str = "GET"
     expected_status_code: int = Field(default=200, ge=100, le=599)
-    monitoring_interval: int = Field(default=60, gt=0, description="Seconds between checks")
-    timeout: int = Field(default=5, gt=0, description="Seconds before timing out")
+    monitoring_interval: int = Field(default=60, ge=10, le=86400, description="Seconds between checks (10s to 24h)")
+    timeout: int = Field(default=5, ge=1, le=30, description="Seconds before timing out (1s to 30s)")
     headers: Optional[dict] = None
     request_body: Optional[dict] = None
 
@@ -36,13 +37,20 @@ class MonitoredApiCreate(BaseModel):
             raise ValueError(f"method must be one of {VALID_METHODS}")
         return v
 
+    @field_validator("url")
+    @classmethod
+    def validate_safe_url(cls, v: HttpUrl) -> HttpUrl:
+        validate_url_safe(str(v))
+        return v
+
+
 class MonitoredApiUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=150)
     url: Optional[HttpUrl] = None
     method: Optional[str] = None
     expected_status_code: Optional[int] = Field(default=None, ge=100, le=599)
-    monitoring_interval: Optional[int] = Field(default=None, gt=0)
-    timeout: Optional[int] = Field(default=None, gt=0)
+    monitoring_interval: Optional[int] = Field(default=None, ge=10, le=86400)
+    timeout: Optional[int] = Field(default=None, ge=1, le=30)
     active: Optional[bool] = None
     headers: Optional[dict] = None
     request_body: Optional[dict] = None
@@ -55,6 +63,13 @@ class MonitoredApiUpdate(BaseModel):
         v = v.upper()
         if v not in VALID_METHODS:
             raise ValueError(f"method must be one of {VALID_METHODS}")
+        return v
+
+    @field_validator("url")
+    @classmethod
+    def validate_safe_url(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
+        if v is not None:
+            validate_url_safe(str(v))
         return v
 
 
@@ -74,3 +89,34 @@ class MonitoredApiOut(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TestConnectionRequest(BaseModel):
+    url: HttpUrl
+    method: str = "GET"
+    expected_status_code: int = 200
+    timeout: int = Field(default=5, ge=1, le=30)
+    headers: Optional[dict] = None
+    request_body: Optional[dict] = None
+
+    @field_validator("method")
+    @classmethod
+    def validate_method(cls, v: str) -> str:
+        v = v.upper()
+        if v not in VALID_METHODS:
+            raise ValueError(f"method must be one of {VALID_METHODS}")
+        return v
+
+    @field_validator("url")
+    @classmethod
+    def validate_safe_url(cls, v: HttpUrl) -> HttpUrl:
+        validate_url_safe(str(v))
+        return v
+
+
+class TestConnectionResponse(BaseModel):
+    success: bool
+    status_code: Optional[int]
+    response_time: Optional[float]
+    error_message: Optional[str]
+    timeout: bool
