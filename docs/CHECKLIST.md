@@ -55,8 +55,8 @@ Status categories used:
 
 | Requirement | Status | Verification & Evidence |
 | :--- | :--- | :--- |
-| Asynchronous Non-Blocking SMTP Gmail Delivery | **Implemented and verified** (live transmission **Blocked by external credentials**) | `asyncio.to_thread` email delivery; diagnostic tool `POST /api/notifications/test-email` and UI button in Notification Center. |
-| Slack & Discord Webhooks with Cloud Domain Verification | **Implemented and verified** | Webhook delivery formatting for Slack Block Kit and Discord embeds; SSRF validator enforces cloud notification provider domains. |
+| Asynchronous Non-Blocking SMTP Gmail Delivery | **Implemented and verified** | Live TLS dispatch verified against `smtp.gmail.com:587`. Successfully sent real test emails, account verification emails, password reset emails, outage alerts, and recovery notifications. |
+| Slack & Discord Webhooks with Cloud Domain Verification | **Implemented and verified** | Webhook delivery formatting for Slack Block Kit and Discord embeds; SSRF validator enforces cloud notification provider domains; webhook URLs encrypted at rest. |
 | Notification Delivery History & Retries | **Implemented and verified** | `notification_delivery_logs` table records every outbound email, Slack, Discord, and in-app alert with delivery status and retry counters. |
 | In-App Notification Center with Real-Time Polling & Unread Badges | **Implemented and verified** | `/notifications` page with mark-as-read, clear-all, filter by severity, and persistent header unread bell icon badge. |
 
@@ -79,7 +79,8 @@ Status categories used:
 
 | Requirement | Status | Verification & Evidence |
 | :--- | :--- | :--- |
-| Automated Database Backups & Recovery Verification | **Implemented and verified** | `backend/scripts/backup_db.py` (pg_dump + gzip + retention cleanup) and `backend/scripts/restore_db.py` (psql decompression & restore). |
-| PostgreSQL Production Migrations | **Implemented and verified** | Alembic migrations executed successfully against local PostgreSQL 18.6 instance. |
-| Hardened CI/CD Workflows | **Implemented and verified** | `.github/workflows/ci.yml` and `.github/workflows/backend-ci.yml` conditioned on test success, with optional ECR deployment. |
-| Comprehensive Pytest Test Suite | **Implemented and verified** | **53 passed, 0 failed in 99.18s** across unit and integration suites. |
+| Automated Database Backups & Recovery Verification | **Implemented and verified** | `backend/scripts/backup_db.py` (cross-platform Python gzip + retention cleanup) and `backend/scripts/restore_db.py` (psql decompression & restore). Verified against isolated restoration DB. |
+| PostgreSQL Production Migrations | **Implemented and verified** | Alembic migrations executed successfully against local PostgreSQL 18.6 instance and verified from scratch on empty DB. |
+| Hardened CI/CD Workflows | **Implemented and verified** | `.github/workflows/ci.yml` updated to Node 22 with automated unit test execution. |
+| Comprehensive Pytest Test Suite | **Implemented and verified** | **56 passed, 0 failed** across unit and integration suites with deprecation warnings resolved. |
+| Playwright End-to-End Test Suite | **Implemented and verified** | **8 passed, 0 failed in 11.3s** across Auth, Session Restoration, Password Reset, Incidents, Monitors, Settings, Notifications, and Themes. |
