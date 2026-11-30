@@ -168,3 +168,17 @@ def test_logout_revokes_jwt_access_token(client, registered_user):
     # Subsequent access with same token must fail with 401
     revoked_check = client.get("/api/auth/me", headers=headers)
     assert revoked_check.status_code == 401
+
+
+def test_google_oauth_registration_and_login(client):
+    import time
+    unique_email = f"google_{int(time.time())}@gmail.com"
+    simulated_token = f"simulated_google_token:Google Tester:{unique_email}"
+    res = client.post("/api/auth/google", json={"credential": simulated_token})
+    assert res.status_code == 200
+    data = res.json()
+    assert "access_token" in data
+    assert data["user"]["email"] == unique_email
+    assert data["user"]["is_verified"] is True
+    assert "refresh_token" in res.cookies
+    assert "XSRF-TOKEN" in res.cookies

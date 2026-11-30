@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     slack_webhook_url: str = ""
     encryption_key: str = ""
     google_client_id: str = ""
+    google_client_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 
