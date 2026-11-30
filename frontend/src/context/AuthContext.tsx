@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import {
   loginUser,
+  googleLogin,
   logoutUser,
   getMe,
   refreshToken,
@@ -16,6 +17,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: LoginPayload) => Promise<void>;
+  loginWithGoogle: (credential: string) => Promise<void>;
   logout: () => Promise<void>;
   refetchUser: () => Promise<void>;
 }
@@ -75,6 +77,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const loginWithGoogle = async (credential: string) => {
+    const data = await googleLogin(credential);
+    if (data.user) {
+      setUser(data.user);
+    } else {
+      const userRes = await getMe();
+      setUser(userRes.data);
+    }
+  };
+
   const logout = async () => {
     try {
       await logoutUser();
@@ -92,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         isLoading,
         login,
+        loginWithGoogle,
         logout,
         refetchUser,
       }}

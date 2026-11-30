@@ -28,6 +28,12 @@ const processQueue = (error: any, token: string | null = null) => {
   failedQueue = [];
 };
 
+function getCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(new RegExp(`(^|;\\s*)(${name})=([^;]*)`));
+  return match ? decodeURIComponent(match[3]) : null;
+}
+
 const client = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true, // Send HttpOnly refresh cookies
@@ -40,6 +46,13 @@ const client = axios.create({
 client.interceptors.request.use((config) => {
   if (inMemoryToken && config.headers) {
     config.headers.Authorization = `Bearer ${inMemoryToken}`;
+  }
+
+  // Double-submit CSRF protection: read XSRF-TOKEN cookie and pass in X-CSRF-Token header
+  const xsrfToken = getCookie("XSRF-TOKEN");
+  const method = config.method?.toLowerCase() || "get";
+  if (xsrfToken && config.headers && ["post", "put", "patch", "delete"].includes(method)) {
+    config.headers["X-CSRF-Token"] = xsrfToken;
   }
 
   // Allow longer bounded timeouts for AI inference and manual probe checks
@@ -85,10 +98,16 @@ client.interceptors.response.use(
       isRefreshing = true;
 
       try {
+        const xsrfToken = getCookie("XSRF-TOKEN");
+        const refreshHeaders: Record<string, string> = {};
+        if (xsrfToken) {
+          refreshHeaders["X-CSRF-Token"] = xsrfToken;
+        }
+
         const { data } = await axios.post(
           `${API_BASE_URL}/api/auth/refresh`,
           {},
-          { withCredentials: true }
+          { withCredentials: true, headers: refreshHeaders }
         );
 
         const newToken = data.access_token;

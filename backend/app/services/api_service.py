@@ -1,9 +1,11 @@
+from typing import Optional
 from sqlalchemy.orm import Session
 from app.models.monitored_api import MonitoredApi
 from app.models.user import User, UserRole
 from app.repositories import api_repository
 from app.exceptions.custom import NotFoundException, ForbiddenException
 from app.schemas.monitored_api import MonitoredApiCreate, MonitoredApiUpdate
+from app.repositories.api_repository import decrypt_headers
 
 
 def _to_db_dict(payload: MonitoredApiCreate | MonitoredApiUpdate) -> dict:
@@ -28,10 +30,37 @@ def get_owned_api_or_404(db: Session, user: User, api_id: int) -> MonitoredApi:
     return api
 
 
-def list_monitored_apis(db: Session, user: User) -> list[MonitoredApi]:
-    if getattr(user, "role", None) == UserRole.ADMIN:
-        return db.query(MonitoredApi).all()
-    return api_repository.list_apis_for_user(db, user.id)
+def list_monitored_apis(
+    db: Session,
+    user: User,
+    search: Optional[str] = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+    page: int = 1,
+    page_size: int = 50,
+) -> list[MonitoredApi]:
+    query = db.query(MonitoredApi)
+    if getattr(user, "role", None) != UserRole.ADMIN:
+        query = query.filter(MonitoredApi.user_id == user.id)
+
+    if search:
+        search_filter = f"%{search.strip()}%"
+        query = query.filter(
+            (MonitoredApi.name.ilike(search_filter)) | (MonitoredApi.url.ilike(search_filter))
+        )
+
+    sort_col = getattr(MonitoredApi, sort_by, MonitoredApi.created_at)
+    if sort_order.lower() == "asc":
+        query = query.order_by(sort_col.asc())
+    else:
+        query = query.order_by(sort_col.desc())
+
+    offset = max(page - 1, 0) * min(page_size, 100)
+    apis = query.offset(offset).limit(min(page_size, 100)).all()
+    for api in apis:
+        if api.headers:
+            api.headers = decrypt_headers(api.headers)
+    return apis
 
 
 def update_monitored_api(

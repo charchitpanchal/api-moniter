@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     ai_model: str = "gpt-4o-mini"
     ai_enabled: bool = True
     notification_provider: str = "console"
-    allowed_origins: str = "http://localhost:3000,http://localhost:5173"
+    allowed_origins: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     smtp_user: str = ""
@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     notify_email_to: str = ""
     slack_webhook_url: str = ""
     encryption_key: str = ""
+    google_client_id: str = ""
 
     model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Sidebar from "./Sidebar";
 import CommandPalette from "./CommandPalette";
+import UnverifiedEmailBanner from "./UnverifiedEmailBanner";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useQuery } from "@tanstack/react-query";
@@ -170,6 +171,9 @@ export default function AppLayout({ children, onOpenAddModal }: AppLayoutProps) 
             </div>
           </div>
         </header>
+
+        {/* Unverified Account Warning Banner */}
+        <UnverifiedEmailBanner />
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">

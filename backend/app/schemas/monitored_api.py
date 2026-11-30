@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, HttpUrl, Field, field_validator, ConfigDict
 from app.core.ssrf import validate_url_safe
+from app.core.encryption import mask_headers_for_display
 
 VALID_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"}
 
@@ -13,6 +14,8 @@ class MonitoredApiCreate(BaseModel):
     expected_status_code: int = Field(default=200, ge=100, le=599)
     monitoring_interval: int = Field(default=60, ge=10, le=86400, description="Seconds between checks (10s to 24h)")
     timeout: int = Field(default=5, ge=1, le=30, description="Seconds before timing out (1s to 30s)")
+    failure_threshold: int = Field(default=3, ge=1, le=10, description="Consecutive failures before outage alert")
+    latency_threshold_ms: int = Field(default=2000, ge=100, le=30000, description="Latency limit in ms before degraded state")
     headers: Optional[dict] = None
     request_body: Optional[dict] = None
 
@@ -25,6 +28,8 @@ class MonitoredApiCreate(BaseModel):
                 "expected_status_code": 200,
                 "monitoring_interval": 60,
                 "timeout": 5,
+                "failure_threshold": 3,
+                "latency_threshold_ms": 2000,
             }
         }
     }
@@ -51,6 +56,8 @@ class MonitoredApiUpdate(BaseModel):
     expected_status_code: Optional[int] = Field(default=None, ge=100, le=599)
     monitoring_interval: Optional[int] = Field(default=None, ge=10, le=86400)
     timeout: Optional[int] = Field(default=None, ge=1, le=30)
+    failure_threshold: Optional[int] = Field(default=None, ge=1, le=10)
+    latency_threshold_ms: Optional[int] = Field(default=None, ge=100, le=30000)
     active: Optional[bool] = None
     headers: Optional[dict] = None
     request_body: Optional[dict] = None
@@ -82,6 +89,8 @@ class MonitoredApiOut(BaseModel):
     expected_status_code: int
     monitoring_interval: int
     timeout: int
+    failure_threshold: int = 3
+    latency_threshold_ms: int = 2000
     active: bool
     headers: Optional[dict] = None
     request_body: Optional[dict] = None

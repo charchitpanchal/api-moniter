@@ -50,6 +50,14 @@ export const loginUser = async (payload: LoginPayload) => {
   return res.data;
 };
 
+export const googleLogin = async (credential: string) => {
+  const res = await client.post<AuthResponse>("/api/auth/google", { credential });
+  if (res.data.access_token) {
+    setAccessToken(res.data.access_token);
+  }
+  return res.data;
+};
+
 export const refreshToken = async () => {
   const res = await client.post<AuthResponse>("/api/auth/refresh");
   if (res.data.access_token) {

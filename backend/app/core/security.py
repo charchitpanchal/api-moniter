@@ -77,7 +77,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     expire = datetime.now(timezone.utc) + (
         expires_delta if expires_delta else timedelta(minutes=settings.jwt_access_token_expire_minutes)
     )
-    to_encode.update({"exp": expire, "type": "access"})
+    jti = secrets.token_hex(16)
+    to_encode.update({"exp": expire, "type": "access", "jti": jti, "iat": datetime.now(timezone.utc)})
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 

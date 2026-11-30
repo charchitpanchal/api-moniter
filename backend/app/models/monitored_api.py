@@ -18,6 +18,9 @@ class MonitoredApi(Base):
     timeout: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    failure_threshold: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    latency_threshold_ms: Mapped[int] = mapped_column(Integer, default=2000, nullable=False)
+
     headers: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     request_body: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 

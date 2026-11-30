@@ -56,9 +56,10 @@ def test_login_sets_refresh_cookie_and_can_refresh(client, registered_user):
     )
     assert login_res.status_code == 200
     assert "refresh_token" in login_res.cookies
+    xsrf = login_res.cookies.get("XSRF-TOKEN")
 
-    # Call refresh endpoint with cookie
-    refresh_res = client.post("/api/auth/refresh")
+    # Call refresh endpoint with cookie and matching CSRF header
+    refresh_res = client.post("/api/auth/refresh", headers={"X-CSRF-Token": xsrf} if xsrf else {})
     assert refresh_res.status_code == 200
     assert "access_token" in refresh_res.json()
     assert "refresh_token" in refresh_res.cookies
@@ -70,14 +71,17 @@ def test_refresh_token_rotation_prevents_reuse(client, registered_user):
         json={"email": registered_user["email"], "password": registered_user["password"]},
     )
     old_refresh_cookie = login_res.cookies.get("refresh_token")
+    xsrf = login_res.cookies.get("XSRF-TOKEN")
+    csrf_headers = {"X-CSRF-Token": xsrf} if xsrf else {}
 
     # First refresh succeeds and rotates
-    refresh_1 = client.post("/api/auth/refresh")
+    refresh_1 = client.post("/api/auth/refresh", headers=csrf_headers)
     assert refresh_1.status_code == 200
 
     # Re-using the old refresh cookie must trigger reuse detection and be rejected
+    new_xsrf = refresh_1.cookies.get("XSRF-TOKEN") or xsrf
     client.cookies.set("refresh_token", old_refresh_cookie)
-    reuse_attempt = client.post("/api/auth/refresh")
+    reuse_attempt = client.post("/api/auth/refresh", headers={"X-CSRF-Token": new_xsrf} if new_xsrf else {})
     assert reuse_attempt.status_code == 401
 
 
@@ -116,3 +120,51 @@ def test_export_user_data(client, auth_headers):
     assert "user" in data
     assert "monitors" in data
     assert "incidents" in data
+
+
+def test_csrf_double_submit_protection(client, registered_user):
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": registered_user["email"], "password": registered_user["password"]},
+    )
+    assert login_res.status_code == 200
+    xsrf_token = login_res.cookies.get("XSRF-TOKEN")
+    assert xsrf_token is not None
+
+    # Refresh with wrong X-CSRF-Token header should be rejected with 403
+    mismatch_res = client.post(
+        "/api/auth/refresh",
+        headers={"X-CSRF-Token": "invalid_csrf_token_value"},
+    )
+    assert mismatch_res.status_code == 403
+
+    # Refresh with valid matching X-CSRF-Token header should succeed
+    match_res = client.post(
+        "/api/auth/refresh",
+        headers={"X-CSRF-Token": xsrf_token},
+    )
+    assert match_res.status_code == 200
+
+
+def test_logout_revokes_jwt_access_token(client, registered_user):
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": registered_user["email"], "password": registered_user["password"]},
+    )
+    token = login_res.json()["access_token"]
+    xsrf = login_res.cookies.get("XSRF-TOKEN")
+    headers = {"Authorization": f"Bearer {token}"}
+    if xsrf:
+        headers["X-CSRF-Token"] = xsrf
+
+    # Verify token works initially
+    me_res = client.get("/api/auth/me", headers=headers)
+    assert me_res.status_code == 200
+
+    # Logout and revoke token
+    logout_res = client.post("/api/auth/logout", headers=headers)
+    assert logout_res.status_code == 200
+
+    # Subsequent access with same token must fail with 401
+    revoked_check = client.get("/api/auth/me", headers=headers)
+    assert revoked_check.status_code == 401

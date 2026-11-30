@@ -120,3 +120,7 @@ class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: Optional[UserOut] = None
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.database import get_db
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, get_verified_user
 from app.models.user import User
 from app.models.monitored_api import MonitoredApi
 from app.schemas.monitored_api import (
@@ -37,7 +37,7 @@ class BulkActionRequest(BaseModel):
 async def create_monitored_api(
     payload: MonitoredApiCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_verified_user),
 ):
     await check_rate_limit(f"rate_limit:create_api:{current_user.id}", max_requests=20, window_seconds=60)
     return api_service.create_monitored_api(db, current_user, payload)
@@ -45,10 +45,23 @@ async def create_monitored_api(
 
 @router.get("", response_model=list[MonitoredApiOut])
 def list_monitored_apis(
+    page: int = 1,
+    page_size: int = 50,
+    search: Optional[str] = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return api_service.list_monitored_apis(db, current_user)
+    return api_service.list_monitored_apis(
+        db,
+        current_user,
+        search=search,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/overview/stats")
