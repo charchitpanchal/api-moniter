@@ -3,7 +3,7 @@ import httpx
 from dataclasses import dataclass
 from fastapi import HTTPException
 from app.models.monitored_api import MonitoredApi
-from app.core.ssrf import validate_url_safe
+from app.core.ssrf import validate_url_safe, verify_connection_level_ip
 
 MAX_RESPONSE_BYTES = 1024 * 1024  # 1 MB max response body
 
@@ -51,6 +51,7 @@ async def perform_health_check(api: MonitoredApi) -> CheckResult:
     try:
         # Custom redirect validator event hook
         async def on_redirect(response: httpx.Response):
+            verify_connection_level_ip(response)
             if response.has_redirect_location and response.headers.get("Location"):
                 next_url = str(response.next_request.url) if response.next_request else response.headers["Location"]
                 validate_url_safe(next_url)
@@ -71,6 +72,9 @@ async def perform_health_check(api: MonitoredApi) -> CheckResult:
                 json=api.request_body or None,
             )
             response = await client.send(request, stream=True)
+
+            # Enforce connection-level SSRF / DNS rebinding validation on established socket
+            verify_connection_level_ip(response)
             
             # Read at most MAX_RESPONSE_BYTES
             content_bytes = bytearray()

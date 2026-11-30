@@ -335,7 +335,7 @@ async def check_now(
     """Manually trigger a single health check against this API right now (throttled)."""
     await check_rate_limit(f"rate_limit:check_now:{current_user.id}:{api_id}", max_requests=6, window_seconds=60)
     api = api_service.get_owned_api_or_404(db, current_user, api_id)
-    return await monitoring_service.run_check_for_api(db, api)
+    return await monitoring_service.run_check_for_api(db, api, is_manual=True)
 
 
 @router.get("/{api_id}/checks", response_model=list[ApiCheckOut])

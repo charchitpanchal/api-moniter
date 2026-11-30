@@ -9,6 +9,7 @@ from app.api.dependencies import get_current_user
 from app.models.user import User
 from app.models.notification import Notification, NotificationPreference, NotificationType
 from app.core.ssrf import validate_url_safe
+from app.core.encryption import encrypt_string, decrypt_string
 from app.notifications.provider import send_webhook_alert, get_notification_provider
 
 router = APIRouter(prefix="/api/notifications", tags=["Notifications"])
@@ -114,7 +115,16 @@ def get_preferences(
         db.add(prefs)
         db.commit()
         db.refresh(prefs)
-    return prefs
+
+    return NotificationPreferencesOut(
+        email_enabled=prefs.email_enabled,
+        in_app_enabled=prefs.in_app_enabled,
+        slack_webhook_url=decrypt_string(prefs.slack_webhook_url) if prefs.slack_webhook_url else None,
+        discord_webhook_url=decrypt_string(prefs.discord_webhook_url) if prefs.discord_webhook_url else None,
+        notify_on_outage=prefs.notify_on_outage,
+        notify_on_recovery=prefs.notify_on_recovery,
+        notify_on_anomaly=prefs.notify_on_anomaly,
+    )
 
 
 @router.put("/preferences", response_model=NotificationPreferencesOut)
@@ -129,11 +139,22 @@ def update_preferences(
         db.add(prefs)
 
     for field, val in payload.model_dump(exclude_unset=True).items():
+        if field in ("slack_webhook_url", "discord_webhook_url") and val:
+            val = encrypt_string(val)
         setattr(prefs, field, val)
 
     db.commit()
     db.refresh(prefs)
-    return prefs
+
+    return NotificationPreferencesOut(
+        email_enabled=prefs.email_enabled,
+        in_app_enabled=prefs.in_app_enabled,
+        slack_webhook_url=decrypt_string(prefs.slack_webhook_url) if prefs.slack_webhook_url else None,
+        discord_webhook_url=decrypt_string(prefs.discord_webhook_url) if prefs.discord_webhook_url else None,
+        notify_on_outage=prefs.notify_on_outage,
+        notify_on_recovery=prefs.notify_on_recovery,
+        notify_on_anomaly=prefs.notify_on_anomaly,
+    )
 
 
 @router.post("/test-email")
@@ -175,16 +196,18 @@ async def send_test_notification(
         results["email"] = email_res.get("status") == "ACCEPTED"
 
     if prefs and prefs.slack_webhook_url:
+        slack_url = decrypt_string(prefs.slack_webhook_url)
         results["slack"] = await send_webhook_alert(
-            prefs.slack_webhook_url,
+            slack_url,
             "API Monitor Test",
             "This is a test notification confirming your Slack integration is working properly.",
             is_slack=True,
         )
 
     if prefs and prefs.discord_webhook_url:
+        discord_url = decrypt_string(prefs.discord_webhook_url)
         results["discord"] = await send_webhook_alert(
-            prefs.discord_webhook_url,
+            discord_url,
             "API Monitor Test",
             "This is a test notification confirming your Discord integration is working properly.",
             is_slack=False,

@@ -45,5 +45,19 @@ async def test_rate_limit_fails_open_on_redis_error():
     with patch("app.cache.rate_limiter.redis_client") as mock_redis:
         mock_redis.incr = AsyncMock(side_effect=ConnectionError("Redis connection refused"))
 
-        # Should swallow the error and allow request through (fail open)
-        await check_rate_limit("test_key", max_requests=5, window_seconds=60)
+        # Should swallow the error and allow first request through
+        await check_rate_limit("test_key_fallback_first", max_requests=2, window_seconds=60)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_local_fallback_blocks_brute_force_when_redis_down():
+    with patch("app.cache.rate_limiter.redis_client") as mock_redis:
+        mock_redis.incr = AsyncMock(side_effect=ConnectionError("Redis connection refused"))
+
+        key = "test_key_fallback_brute"
+        await check_rate_limit(key, max_requests=2, window_seconds=60)
+        await check_rate_limit(key, max_requests=2, window_seconds=60)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await check_rate_limit(key, max_requests=2, window_seconds=60)
+        assert exc_info.value.status_code == 429

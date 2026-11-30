@@ -569,6 +569,8 @@ def delete_user_account(db: Session, user: User, password: str, request: Request
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password verification failed. Account cannot be deleted.",
         )
+    # Revoke all active sessions immediately before deletion
+    db.query(UserSession).filter(UserSession.user_id == user.id).update({"is_revoked": True})
     _log_audit_event(db, user.id, "ACCOUNT_DELETED", request, {"email": user.email})
     db.delete(user)
     db.commit()

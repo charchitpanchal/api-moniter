@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Integer, Float, Boolean, String, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.database import Base
@@ -16,6 +16,6 @@ class ApiCheck(Base):
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
     timeout: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    checked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
 
     api: Mapped["MonitoredApi"] = relationship(back_populates="checks")

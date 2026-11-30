@@ -1,11 +1,12 @@
 """
 Automated PostgreSQL Database Backup Script
-Dumps database tables, compresses with gzip, and preserves retention.
+Dumps database tables, compresses with built-in gzip, and preserves retention.
 Usage: python scripts/backup_db.py [--output-dir ./backups] [--retention-days 14]
 """
 
 import os
 import sys
+import gzip
 import argparse
 import subprocess
 from datetime import datetime, timezone
@@ -19,7 +20,6 @@ from app.core.config import settings
 def run_backup(output_dir: str = "backups", retention_days: int = 14) -> str:
     os.makedirs(output_dir, exist_ok=True)
     db_url = settings.database_url
-    # Clean scheme for psycopg2
     clean_url = db_url.replace("+psycopg2", "")
     parsed = urlparse(clean_url)
 
@@ -36,18 +36,36 @@ def run_backup(output_dir: str = "backups", retention_days: int = 14) -> str:
     if db_password:
         env["PGPASSWORD"] = db_password
 
-    cmd = (
-        f"pg_dump -h {db_host} -p {db_port} -U {db_user} -d {db_name} --clean --if-exists "
-        f"| gzip > \"{backup_file}\""
-    )
+    cmd = [
+        "pg_dump",
+        "-h", str(db_host),
+        "-p", str(db_port),
+        "-U", str(db_user),
+        "-d", str(db_name),
+        "--clean",
+        "--if-exists",
+    ]
 
     print(f"[*] Starting backup of '{db_name}' to {backup_file}...")
     try:
-        subprocess.run(cmd, shell=True, check=True, env=env)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        with gzip.open(backup_file, "wb") as gz_out:
+            while True:
+                chunk = proc.stdout.read(65536)
+                if not chunk:
+                    break
+                gz_out.write(chunk)
+        stdout, stderr = proc.communicate()
+        if proc.returncode != 0:
+            err_msg = stderr.decode(errors="replace") if stderr else "Unknown error"
+            raise RuntimeError(f"pg_dump returned error code {proc.returncode}: {err_msg}")
+
         file_size_kb = os.path.getsize(backup_file) / 1024
         print(f"[+] Backup completed successfully ({file_size_kb:.2f} KB): {backup_file}")
     except Exception as e:
         print(f"[-] Backup failed: {e}", file=sys.stderr)
+        if os.path.exists(backup_file):
+            os.remove(backup_file)
         raise
 
     # Cleanup backups older than retention_days

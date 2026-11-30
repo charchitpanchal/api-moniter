@@ -43,7 +43,11 @@ yarn-error.log*
 frontend/dist/
 frontend/dist-ssr/
 
-# IDE & OS
+# Test and Backup Artifacts
+backend/backups/
+frontend/test-results/
+frontend/playwright-report/
+
 .idea/
 .vscode/
 *.swp

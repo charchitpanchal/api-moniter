@@ -1,7 +1,9 @@
 import socket
 import ipaddress
 import urllib.parse
+from typing import Optional
 from fastapi import HTTPException, status
+import httpx
 
 ALLOWED_SCHEMES = {"http", "https"}
 
@@ -150,3 +152,32 @@ def validate_url_safe(url: str) -> str:
         )
 
     return url
+
+
+def verify_connection_level_ip(response: httpx.Response) -> Optional[str]:
+    """
+    Inspects the actual established TCP/TLS socket peer address from the HTTPX response stream.
+    Protects against DNS rebinding (Time-of-Check to Time-of-Use / TOCTOU) attacks where a domain
+    resolves to a public IP during pre-validation, but re-resolves to a private/reserved address
+    during the socket connection.
+
+    Raises HTTPException(400) if the connected peer IP is reserved or private.
+    Returns the peer IP string if successfully verified.
+    """
+    stream = response.extensions.get("network_stream")
+    if stream:
+        sock = stream.get_extra_info("socket")
+        if sock:
+            try:
+                peer_ip_str = sock.getpeername()[0]
+                peer_ip = ipaddress.ip_address(peer_ip_str)
+                if is_ip_blocked(peer_ip):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Connection-level SSRF blocked: peer IP '{peer_ip_str}' is reserved/private (DNS rebinding detected).",
+                    )
+                return peer_ip_str
+            except (OSError, ValueError):
+                pass
+    return None
+
