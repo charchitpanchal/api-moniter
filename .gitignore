@@ -18,8 +18,6 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -32,6 +30,10 @@ venv/
 ENV/
 env/
 .pytest_cache/
+
+# Explicitly preserve frontend utility modules
+!frontend/src/lib/
+!frontend/src/lib/**
 
 # Node
 node_modules/
@@ -48,3 +50,6 @@ frontend/dist-ssr/
 *.swo
 .DS_Store
 Thumbs.db
+*.db
+*.sqlite
+*.sqlite3

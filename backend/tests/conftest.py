@@ -1,23 +1,41 @@
 import os
+import sys
+from unittest.mock import patch, AsyncMock
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 
-test_database_url = os.environ.get("TEST_DATABASE_URL")
-if not test_database_url:
-    raise RuntimeError("TEST_DATABASE_URL must be set to a dedicated test database")
-
+# Ensure test secrets and db paths exist before config is imported
+os.environ.setdefault("JWT_SECRET_KEY", "super-secret-test-jwt-key-32-chars-long!")
+test_database_url = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test.db")
 os.environ["DATABASE_URL"] = test_database_url
 
 from app.main import app
 from app.db.database import Base, get_db
 from app.core.config import settings
 
-TEST_DATABASE_URL = settings.database_url
+TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 
-engine = create_engine(TEST_DATABASE_URL, future=True)
+# Connect args needed for SQLite threaded tests
+connect_args = {"check_same_thread": False} if TEST_DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(TEST_DATABASE_URL, connect_args=connect_args, future=True)
 TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def disable_scheduler_and_rate_limits():
+    """
+    Prevents background APScheduler threads from spawning during test execution,
+    and bypasses Redis rate limiting so repetitive test authentication calls never return 429.
+    """
+    with patch("app.main.start_scheduler"), \
+         patch("app.main.stop_scheduler"), \
+         patch("app.monitoring.scheduler.start_scheduler"), \
+         patch("app.monitoring.scheduler.stop_scheduler"), \
+         patch("app.api.routes.auth.check_rate_limit", new_callable=AsyncMock), \
+         patch("app.cache.rate_limiter.check_rate_limit", new_callable=AsyncMock):
+        yield
 
 
 @pytest.fixture(scope="function")

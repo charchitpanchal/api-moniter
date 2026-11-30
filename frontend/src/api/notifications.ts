@@ -20,6 +20,13 @@ export interface NotificationPreferences {
   notify_on_anomaly: boolean;
 }
 
+export interface TestEmailResponse {
+  status: "ACCEPTED" | "FAILED";
+  provider: string;
+  recipient: string;
+  message: string;
+}
+
 export const listNotifications = (unreadOnly = false) =>
   client.get<NotificationItem[]>(`/api/notifications?unread_only=${unreadOnly}`).then((r) => r.data);
 
@@ -37,3 +44,8 @@ export const updateNotificationPreferences = (payload: Partial<NotificationPrefe
 
 export const testNotifications = () =>
   client.post<{ message: string; delivery: Record<string, boolean> }>("/api/notifications/test").then((r) => r.data);
+
+export const sendTestEmail = (toEmail?: string) =>
+  client
+    .post<TestEmailResponse>("/api/notifications/test-email", toEmail ? { to_email: toEmail } : {})
+    .then((r) => r.data);

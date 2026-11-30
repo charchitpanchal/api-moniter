@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, HttpUrl, field_validator
+from pydantic import BaseModel, EmailStr, field_validator
 
 from app.db.database import get_db
 from app.api.dependencies import get_current_user
@@ -53,6 +53,10 @@ class NotificationPreferencesOut(BaseModel):
     notify_on_anomaly: bool
 
     model_config = {"from_attributes": True}
+
+
+class TestEmailRequest(BaseModel):
+    to_email: Optional[EmailStr] = None
 
 
 @router.get("", response_model=List[NotificationOut])
@@ -132,6 +136,18 @@ def update_preferences(
     return prefs
 
 
+@router.post("/test-email")
+async def send_test_email(
+    payload: Optional[TestEmailRequest] = None,
+    current_user: User = Depends(get_current_user),
+):
+    """Dispatches a diagnostic test email to verify SMTP handshake, credentials, and TLS."""
+    target_email = str(payload.to_email if payload and payload.to_email else current_user.email).strip()
+    provider = get_notification_provider()
+    result = await provider.send_test_email(target_email)
+    return result
+
+
 @router.post("/test")
 async def send_test_notification(
     db: Session = Depends(get_db),
@@ -150,7 +166,13 @@ async def send_test_notification(
     db.add(notif)
     db.commit()
 
-    results = {"in_app": True, "slack": False, "discord": False}
+    results = {"in_app": True, "email": False, "slack": False, "discord": False}
+
+    # Test Email if enabled or fallback
+    if prefs and prefs.email_enabled:
+        provider = get_notification_provider()
+        email_res = await provider.send_test_email(current_user.email)
+        results["email"] = email_res.get("status") == "ACCEPTED"
 
     if prefs and prefs.slack_webhook_url:
         results["slack"] = await send_webhook_alert(

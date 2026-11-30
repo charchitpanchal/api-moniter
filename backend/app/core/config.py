@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "AI API Monitoring Platform"
+    app_base_url: str = "http://localhost:5173"
     environment: str = "development"
     debug: bool = True
     database_url: str
@@ -23,8 +24,12 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
+    smtp_from: str = ""
+    notify_email_to: str = ""
+    slack_webhook_url: str = ""
+    encryption_key: str = ""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 
 
 settings = Settings()

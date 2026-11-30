@@ -162,6 +162,14 @@ def login_user(db: Session, payload: UserLogin) -> str:
     return token
 
 
+def _ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 def refresh_session_token(
     db: Session,
     raw_refresh_token: str,
@@ -184,7 +192,8 @@ def refresh_session_token(
     # REUSE DETECTION: if an already-revoked or expired session is presented again,
     # possible token compromise -> revoke all sessions for this user!
     now = datetime.now(timezone.utc)
-    if session.is_revoked or session.expires_at < now:
+    session_expires = _ensure_utc(session.expires_at)
+    if session.is_revoked or (session_expires and session_expires < now):
         # Revoke all sessions for tenant safety
         db.query(UserSession).filter(UserSession.user_id == session.user_id).update({"is_revoked": True})
         db.commit()
@@ -209,7 +218,7 @@ def refresh_session_token(
         expires_delta=timedelta(minutes=ACCESS_TOKEN_MINUTES),
     )
 
-    remaining_seconds = int((session.expires_at - now).total_seconds())
+    remaining_seconds = int(((session_expires or now) - now).total_seconds())
     return new_access_token, new_raw_refresh_token, max(remaining_seconds, 3600)
 
 

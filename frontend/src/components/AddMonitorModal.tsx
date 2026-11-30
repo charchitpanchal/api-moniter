@@ -23,11 +23,21 @@ interface AddMonitorModalProps {
 
 const DRAFT_KEY = "api_monitor_add_draft";
 
+function loadDraft() {
+  try {
+    const saved = localStorage.getItem(DRAFT_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function AddMonitorModal({ isOpen, onClose, onSuccess }: AddMonitorModalProps) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [method, setMethod] = useState("GET");
-  const [expectedStatus, setExpectedStatus] = useState(200);
+  const initialDraft = loadDraft();
+  const [name, setName] = useState(initialDraft?.name || "");
+  const [url, setUrl] = useState(initialDraft?.url || "");
+  const [method, setMethod] = useState(initialDraft?.method || "GET");
+  const [expectedStatus, setExpectedStatus] = useState(initialDraft?.expectedStatus || 200);
   const [interval, setInterval_] = useState(60);
   const [timeout, setTimeout_] = useState(5);
   const [headersText, setHeadersText] = useState("");
@@ -38,22 +48,6 @@ export default function AddMonitorModal({ isOpen, onClose, onSuccess }: AddMonit
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"general" | "advanced">("general");
-
-  // Restore draft
-  useEffect(() => {
-    if (isOpen) {
-      const saved = localStorage.getItem(DRAFT_KEY);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (parsed.name) setName(parsed.name);
-          if (parsed.url) setUrl(parsed.url);
-          if (parsed.method) setMethod(parsed.method);
-          if (parsed.expectedStatus) setExpectedStatus(parsed.expectedStatus);
-        } catch {}
-      }
-    }
-  }, [isOpen]);
 
   // Autosave draft
   useEffect(() => {

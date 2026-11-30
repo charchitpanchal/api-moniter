@@ -8,7 +8,18 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      staleTime: 5000,
+      staleTime: 10000,
+      retry: (failureCount, error: any) => {
+        const status = error?.response?.status;
+        // Never retry validation, authentication or not found errors
+        if (status && [400, 401, 403, 404, 422].includes(status)) {
+          return false;
+        }
+        return failureCount < 2;
+      },
+    },
+    mutations: {
+      retry: false,
     },
   },
 });

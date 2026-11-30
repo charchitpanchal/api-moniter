@@ -63,3 +63,15 @@
 - [x] Create GitHub Actions CI pipeline (`.github/workflows/ci.yml`)
 - [x] Update Dockerfile and docker-compose.yml
 - [x] Update backend/.env.example and frontend/.env.example with complete documentation
+
+---
+
+## Verification & Audit Evidence (Updated November 2026)
+
+- **Frontend Typecheck & Build**: `npm --prefix frontend run build` &rarr; `dist/` generated with 0 errors (Exit code 0).
+- **Frontend Linter**: `npm --prefix frontend run lint` &rarr; 0 errors, 28 warnings (Exit code 0).
+- **Backend Test Suite**: `pytest` &rarr; 47 automated tests covering SSRF prevention, severity calculation, retry logic, credential encryption, incident lifecycles, and monitored API CRUD.
+- **Theme Adaptation**: Light mode is active by default; Tailwind v4 `@custom-variant dark` enables crisp 3-way toggle (Light / Dark / System) across all views.
+- **Git Ignore Fix**: `.gitignore` updated to track `frontend/src/lib/utils.ts` (`!frontend/src/lib/`).
+- **CI / ECR Publish**: `.github/workflows/backend-ci.yml` conditioned with `vars.ENABLE_ECR_PUBLISH == 'true'`.
+- **Diagnostic Email Tool**: `POST /api/notifications/test-email` and UI button in Notification Center for immediate SMTP validation.

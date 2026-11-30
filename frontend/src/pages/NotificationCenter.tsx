@@ -10,6 +10,10 @@ import {
   Webhook,
   ShieldAlert,
   Save,
+  Mail,
+  ExternalLink,
+  AlertTriangle,
+  HelpCircle,
 } from "lucide-react";
 import AppLayout from "../components/AppLayout";
 import AddMonitorModal from "../components/AddMonitorModal";
@@ -20,8 +24,10 @@ import {
   getNotificationPreferences,
   updateNotificationPreferences,
   testNotifications,
+  sendTestEmail,
   type NotificationItem,
   type NotificationPreferences,
+  type TestEmailResponse,
 } from "../api/notifications";
 import { formatTimeAgo } from "../lib/utils";
 
@@ -37,7 +43,9 @@ export default function NotificationCenter() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"inbox" | "channels">("inbox");
   const [testResult, setTestResult] = useState<{ message: string; delivery: Record<string, boolean> } | null>(null);
+  const [emailTestResult, setEmailTestResult] = useState<TestEmailResponse | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showSlackGuide, setShowSlackGuide] = useState(false);
 
   // Queries
   const { data: notifications = [], isLoading: isLoadingNotifs } = useQuery({
@@ -97,6 +105,21 @@ export default function NotificationCenter() {
       setTestResult(data);
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       setTimeout(() => setTestResult(null), 8000);
+    },
+  });
+
+  const testEmailMutation = useMutation({
+    mutationFn: (targetEmail?: string) => sendTestEmail(targetEmail),
+    onSuccess: (data) => {
+      setEmailTestResult(data);
+    },
+    onError: (err: any) => {
+      setEmailTestResult({
+        status: "FAILED",
+        provider: "email",
+        recipient: "Your email",
+        message: err?.response?.data?.detail || "Network error while connecting to email dispatch endpoint.",
+      });
     },
   });
 
@@ -250,20 +273,67 @@ export default function NotificationCenter() {
 
               <div className="space-y-4">
                 {/* Email Alerts */}
-                <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-                  <div className="space-y-0.5">
-                    <label htmlFor="email-notif-toggle" className="text-sm font-semibold text-slate-900 dark:text-white cursor-pointer">Email Notifications</label>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Send emergency alerts directly to your account email address
-                    </p>
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <label htmlFor="email-notif-toggle" className="text-sm font-semibold text-slate-900 dark:text-white cursor-pointer flex items-center gap-1.5">
+                        <Mail className="w-4 h-4 text-indigo-500" />
+                        Email Notifications
+                      </label>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Send emergency incident alerts and recovery notices to your registered email
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => testEmailMutation.mutate(undefined)}
+                        disabled={testEmailMutation.isPending}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition disabled:opacity-50"
+                      >
+                        <Send className={`w-3 h-3 ${testEmailMutation.isPending ? "animate-spin" : ""}`} />
+                        {testEmailMutation.isPending ? "Dispatching..." : "Send Test Email"}
+                      </button>
+                      <input
+                        id="email-notif-toggle"
+                        type="checkbox"
+                        checked={currentPrefs.email_enabled}
+                        onChange={(e) => setFormPrefs((prev) => ({ ...prev, email_enabled: e.target.checked }))}
+                        className="w-4 h-4 rounded text-violet-600 focus:ring-violet-500"
+                      />
+                    </div>
                   </div>
-                  <input
-                    id="email-notif-toggle"
-                    type="checkbox"
-                    checked={currentPrefs.email_enabled}
-                    onChange={(e) => setFormPrefs((prev) => ({ ...prev, email_enabled: e.target.checked }))}
-                    className="w-4 h-4 rounded text-violet-600 focus:ring-violet-500"
-                  />
+
+                  {emailTestResult && (
+                    <div
+                      className={`p-3.5 rounded-lg text-xs space-y-1.5 ${
+                        emailTestResult.status === "ACCEPTED"
+                          ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800"
+                          : "bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-semibold">
+                        {emailTestResult.status === "ACCEPTED" ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-600" />
+                        )}
+                        <span>{emailTestResult.status === "ACCEPTED" ? "Test Email Delivered Successfully" : "SMTP Delivery Diagnostic"}</span>
+                      </div>
+                      <p className="text-[11px] font-mono leading-relaxed">{emailTestResult.message}</p>
+                      {emailTestResult.status !== "ACCEPTED" && (
+                        <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-400 space-y-1 border-t border-amber-200/60 dark:border-amber-800/60 mt-1">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">How to fix Gmail SMTP authentication:</p>
+                          <ol className="list-decimal list-inside space-y-0.5">
+                            <li>Ensure 2-Step Verification is ON in your Google Account.</li>
+                            <li>Go to Google Account &rarr; Security &rarr; <strong>App passwords</strong>.</li>
+                            <li>Create a 16-character App Password (app name: <em>API Monitor</em>).</li>
+                            <li>Save the 16 characters in <code className="bg-slate-200 dark:bg-slate-800 px-1 rounded">backend/.env</code> as <code className="bg-slate-200 dark:bg-slate-800 px-1 rounded">SMTP_PASSWORD=xxxx xxxx xxxx xxxx</code>.</li>
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* In-app Alerts */}
@@ -284,19 +354,44 @@ export default function NotificationCenter() {
                 </div>
 
                 {/* Slack Webhook */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                    Slack Incoming Webhook URL
-                  </label>
+                <div className="space-y-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                      Slack Incoming Webhook URL
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowSlackGuide(!showSlackGuide)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      {showSlackGuide ? "Hide Setup Guide" : "Slack Setup Guide"}
+                    </button>
+                  </div>
+
+                  {showSlackGuide && (
+                    <div className="p-3.5 rounded-lg bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-slate-700 dark:text-slate-300 space-y-2">
+                      <p className="font-semibold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                        <ExternalLink className="w-3.5 h-3.5" /> Setting up a Slack Incoming Webhook:
+                      </p>
+                      <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                        <li>Visit <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 underline font-semibold">api.slack.com/apps</a> and click <strong>Create New App</strong> &rarr; <strong>From scratch</strong>.</li>
+                        <li>Under <em>Add features and functionality</em>, select <strong>Incoming Webhooks</strong> and turn the toggle <strong>ON</strong>.</li>
+                        <li>Click <strong>Add New Webhook to Workspace</strong>, choose your preferred alerts channel (e.g., <code className="bg-slate-200 dark:bg-slate-800 px-1 rounded">#alerts</code>), and authorize.</li>
+                        <li>Copy the generated URL (format: <code className="bg-slate-200 dark:bg-slate-800 px-1 rounded">https://hooks.slack.com/services/...</code>) and paste it below.</li>
+                      </ol>
+                    </div>
+                  )}
+
                   <input
                     type="url"
                     value={currentPrefs.slack_webhook_url || ""}
                     onChange={(e) => setFormPrefs((prev) => ({ ...prev, slack_webhook_url: e.target.value }))}
-                    placeholder="https://hooks.slack.com/services/..."
+                    placeholder="https://hooks.slack.com/services/T00/B00/XXXX"
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                   <p className="text-[11px] text-slate-400">
-                    Incoming Webhook created from your Slack App configuration. SSRF-validated.
+                    SSRF protection automatically verifies that webhooks target verified cloud notification providers.
                   </p>
                 </div>
 
@@ -375,6 +470,7 @@ export default function NotificationCenter() {
                   <strong>{testResult.message}</strong>
                   <div className="flex gap-4 mt-1">
                     <span>In-App: {testResult.delivery.in_app ? "✅ Success" : "❌"}</span>
+                    <span>Email: {testResult.delivery.email ? "✅ Delivered" : "⚪ Off/Failed"}</span>
                     <span>Slack: {testResult.delivery.slack ? "✅ Delivered" : "⚪ Not Configured"}</span>
                     <span>Discord: {testResult.delivery.discord ? "✅ Delivered" : "⚪ Not Configured"}</span>
                   </div>

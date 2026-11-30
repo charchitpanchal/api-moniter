@@ -12,9 +12,14 @@ import {
   Eye,
   EyeOff,
   Save,
+  Palette,
+  Sun,
+  Moon,
 } from "lucide-react";
 import AppLayout from "../components/AppLayout";
 import AddMonitorModal from "../components/AddMonitorModal";
+import ThemeToggle from "../components/ThemeToggle";
+import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import {
   updateProfile,
@@ -31,10 +36,11 @@ import { formatTimeAgo } from "../lib/utils";
 export default function Settings() {
   const queryClient = useQueryClient();
   const { user, refetchUser, logout } = useAuth();
+  const { theme, setTheme, resolvedTheme } = useTheme();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Active section
-  const [activeTab, setActiveTab] = useState<"profile" | "security" | "sessions" | "data" | "danger">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "appearance" | "security" | "sessions" | "data" | "danger">("profile");
 
   // Profile form
   const [profileName, setProfileName] = useState(user?.name || "");
@@ -149,6 +155,17 @@ export default function Settings() {
             }`}
           >
             <User className="w-4 h-4" /> Profile & Identity
+          </button>
+
+          <button
+            onClick={() => setActiveTab("appearance")}
+            className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition ${
+              activeTab === "appearance"
+                ? "bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800"
+                : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Palette className="w-4 h-4" /> Appearance & Theme
           </button>
 
           <button
@@ -278,6 +295,116 @@ export default function Settings() {
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {/* APPEARANCE TAB */}
+          {activeTab === "appearance" && (
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-sm">
+              <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Appearance & Theme Preferences</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Customize your workspace interface theme. New sessions default to a crisp, high-contrast light mode.
+                </p>
+              </div>
+
+              {/* Theme selector pills */}
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                  Select Theme
+                </label>
+                <ThemeToggle variant="pills" />
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Active preference: <span className="font-semibold capitalize text-slate-900 dark:text-white">{theme}</span>
+                  {theme === "system" && (
+                    <span> (currently resolved to <strong className="text-indigo-600 dark:text-indigo-400">{resolvedTheme}</strong> mode via system OS preference)</span>
+                  )}
+                </p>
+              </div>
+
+              {/* Preview Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                {/* Light preview card */}
+                <div
+                  onClick={() => setTheme("light")}
+                  className={`cursor-pointer rounded-xl border p-4 transition text-left space-y-2.5 ${
+                    theme === "light"
+                      ? "ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20"
+                      : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-950/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <Sun className="w-4 h-4 text-amber-500" /> Light Mode
+                    </span>
+                    {theme === "light" && (
+                      <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+                    )}
+                  </div>
+                  <div className="rounded-lg bg-white border border-slate-200 p-2.5 space-y-1.5 shadow-xs">
+                    <div className="h-2 w-16 bg-slate-200 rounded" />
+                    <div className="h-3 w-full bg-slate-100 rounded" />
+                    <div className="h-2 w-20 bg-indigo-200 rounded" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Clean, bright aesthetic with high WCAG AA contrast.
+                  </p>
+                </div>
+
+                {/* Dark preview card */}
+                <div
+                  onClick={() => setTheme("dark")}
+                  className={`cursor-pointer rounded-xl border p-4 transition text-left space-y-2.5 ${
+                    theme === "dark"
+                      ? "ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20"
+                      : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-950/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <Moon className="w-4 h-4 text-indigo-400" /> Dark Mode
+                    </span>
+                    {theme === "dark" && (
+                      <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+                    )}
+                  </div>
+                  <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-1.5 shadow-xs">
+                    <div className="h-2 w-16 bg-slate-700 rounded" />
+                    <div className="h-3 w-full bg-slate-800 rounded" />
+                    <div className="h-2 w-20 bg-indigo-900 rounded" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Rich contrast for low-light environments and long sessions.
+                  </p>
+                </div>
+
+                {/* System preview card */}
+                <div
+                  onClick={() => setTheme("system")}
+                  className={`cursor-pointer rounded-xl border p-4 transition text-left space-y-2.5 ${
+                    theme === "system"
+                      ? "ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/20"
+                      : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-950/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <Laptop className="w-4 h-4 text-slate-400" /> System Sync
+                    </span>
+                    {theme === "system" && (
+                      <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+                    )}
+                  </div>
+                  <div className="rounded-lg bg-gradient-to-r from-white to-slate-950 border border-slate-300 dark:border-slate-700 p-2.5 space-y-1.5 shadow-xs">
+                    <div className="h-2 w-16 bg-slate-300 dark:bg-slate-600 rounded" />
+                    <div className="h-3 w-full bg-slate-200/50 dark:bg-slate-700/50 rounded" />
+                    <div className="h-2 w-20 bg-indigo-300 dark:bg-indigo-700 rounded" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Automatically syncs with your operating system light/dark schedule.
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 

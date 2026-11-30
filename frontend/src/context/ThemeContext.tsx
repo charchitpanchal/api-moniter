@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-type Theme = "dark" | "light" | "system";
+export type Theme = "dark" | "light" | "system";
 
 interface ThemeContextType {
   theme: Theme;
@@ -11,20 +11,41 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    return (localStorage.getItem("api_monitor_theme") as Theme) || "system";
-  });
+const STORAGE_KEY = "api_monitor_theme";
 
+function getInitialTheme(): Theme {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "dark" || stored === "light" || stored === "system") {
+      return stored;
+    }
+  } catch {
+    // localStorage unavailable
+  }
+  return "light"; // Default to light mode for new visitors as requested
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>(getInitialTheme);
   const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("light");
+
+  const setTheme = (newTheme: Theme) => {
+    setThemeState(newTheme);
+    try {
+      localStorage.setItem(STORAGE_KEY, newTheme);
+    } catch {
+      // Storage failure
+    }
+  };
 
   useEffect(() => {
     const root = document.documentElement;
 
-    const applyTheme = () => {
+    const applyTheme = (currentTheme: Theme) => {
       const isDark =
-        theme === "dark" ||
-        (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        currentTheme === "dark" ||
+        (currentTheme === "system" &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
 
       if (isDark) {
         root.classList.add("dark");
@@ -35,15 +56,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    applyTheme();
-    localStorage.setItem("api_monitor_theme", theme);
+    applyTheme(theme);
 
+    // Sync across browser tabs
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        if (e.newValue === "dark" || e.newValue === "light" || e.newValue === "system") {
+          setThemeState(e.newValue);
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorageChange);
+
+    // OS preference listener for system mode
     if (theme === "system") {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      const handler = () => applyTheme();
+      const handler = () => applyTheme("system");
       mediaQuery.addEventListener("change", handler);
-      return () => mediaQuery.removeEventListener("change", handler);
+      return () => {
+        window.removeEventListener("storage", handleStorageChange);
+        mediaQuery.removeEventListener("change", handler);
+      };
     }
+
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, [theme]);
 
   return (

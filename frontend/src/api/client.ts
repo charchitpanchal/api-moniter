@@ -31,6 +31,7 @@ const processQueue = (error: any, token: string | null = null) => {
 const client = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true, // Send HttpOnly refresh cookies
+  timeout: 12000, // 12-second bounded timeout default to prevent infinite loading
   headers: {
     "Content-Type": "application/json",
   },
@@ -40,6 +41,12 @@ client.interceptors.request.use((config) => {
   if (inMemoryToken && config.headers) {
     config.headers.Authorization = `Bearer ${inMemoryToken}`;
   }
+
+  // Allow longer bounded timeouts for AI inference and manual probe checks
+  if (config.url?.includes("/api/ai") || config.url?.includes("/check") || config.url?.includes("/test-email")) {
+    config.timeout = 35000;
+  }
+
   return config;
 });
 
@@ -47,6 +54,11 @@ client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+
+    // Network error / offline check
+    if (!error.response && error.code === "ERR_NETWORK") {
+      console.warn("Backend API is currently unreachable. Operating in offline/degraded mode.");
+    }
 
     // Avoid infinite loop on auth endpoints
     if (
