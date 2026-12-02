@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.api.routes import auth, monitored_apis, incidents, notifications
+from app.api.routes import auth, monitored_apis, incidents, notifications, repositories, discovery, github_integrations
 from app.monitoring.scheduler import start_scheduler, stop_scheduler
 from app.exceptions.handlers import register_exception_handlers
 from app.db.database import SessionLocal
@@ -74,6 +74,9 @@ app.include_router(auth.router)
 app.include_router(monitored_apis.router)
 app.include_router(incidents.router)
 app.include_router(notifications.router)
+app.include_router(repositories.router)
+app.include_router(discovery.router)
+app.include_router(github_integrations.router)
 
 
 @app.get("/health", tags=["Health"])

@@ -12,6 +12,8 @@ import {
   Brain,
   ShieldAlert,
   ArrowUpRight,
+  GitBranch,
+  Radar,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -29,6 +31,7 @@ import AddMonitorModal from "../components/AddMonitorModal";
 import OnboardingWizard from "../components/OnboardingWizard";
 import { CardSkeleton } from "../components/SkeletonLoader";
 import { getOverviewStats } from "../api/monitoredApis";
+import { getDiscoveryStats } from "../api/discovery";
 import { analyzeIncident, type AiAnalysis } from "../api/incidents";
 import { formatTimeAgo } from "../lib/utils";
 
@@ -43,6 +46,12 @@ export default function Dashboard() {
   const { data: stats, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ["overview-stats"],
     queryFn: getOverviewStats,
+    refetchInterval: 30000,
+  });
+
+  const { data: discoveryStats } = useQuery({
+    queryKey: ["discovery-stats"],
+    queryFn: getDiscoveryStats,
     refetchInterval: 30000,
   });
 
@@ -373,6 +382,78 @@ export default function Dashboard() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Repository Discovery & Coverage Summary */}
+      <div className="mt-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-indigo-500" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">GitHub API Discovery & Coverage</h3>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            <Link to="/repositories" className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+              <span>Repositories</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to="/discovery" className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+              <span>API Inventory</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500">Connected Repositories</p>
+            <p className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+              {discoveryStats?.total_repositories ?? 0}
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500">Discovered Endpoints</p>
+            <p className="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+              {discoveryStats?.total_discovered_endpoints ?? 0}
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500">Monitoring Coverage</p>
+            <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              {discoveryStats?.monitoring_coverage_percent ?? 0}%
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500">Needs Config / Review</p>
+            <p className="text-lg font-bold text-amber-500 mt-0.5">
+              {(discoveryStats?.requires_configuration_count ?? 0) + (discoveryStats?.pending_review_count ?? 0)}
+            </p>
+          </div>
+        </div>
+
+        {discoveryStats?.recent_changes && discoveryStats.recent_changes.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <Radar className="w-3.5 h-3.5" /> Recent Endpoint Changes
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {discoveryStats.recent_changes.slice(0, 4).map((chg) => (
+                <Link
+                  key={chg.id}
+                  to={`/discovery/${chg.endpoint_id}`}
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{chg.http_method}</span>
+                    <span className="font-mono text-slate-800 dark:text-slate-200 truncate">{chg.path}</span>
+                  </div>
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                    {chg.change_type}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* AI Analysis Modal */}
