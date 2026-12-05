@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 
 # Ensure test secrets and db paths exist before config is imported
+os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("JWT_SECRET_KEY", "super-secret-test-jwt-key-32-chars-long!")
 test_database_url = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test.db")
 os.environ["DATABASE_URL"] = test_database_url

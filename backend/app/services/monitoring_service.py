@@ -3,6 +3,7 @@ import logging
 from collections import defaultdict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.models.monitored_api import MonitoredApi
 from app.monitoring.retry import check_with_retries
 from app.repositories import check_repository
@@ -51,8 +52,10 @@ async def run_check_for_api(db: Session, api: MonitoredApi, is_manual: bool = Fa
                 )
         except HTTPException:
             raise
-        except Exception:
-            pass  # Fall back to in-memory lock if Redis is unavailable
+        except Exception as exc:
+            if not is_manual and getattr(settings, "environment", "development") == "production":
+                logger.error(f"Redis lock unavailable for API {api.id} in production ({type(exc).__name__}); skipping scheduled check.")
+                return None  # Fail closed in production to prevent duplicate checks across instances
 
         try:
             result, attempts = await check_with_retries(api)

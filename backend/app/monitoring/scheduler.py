@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from app.core.config import settings
 from app.db.database import SessionLocal
 from app.models.monitored_api import MonitoredApi
 from app.models.api_check import ApiCheck
@@ -64,8 +65,14 @@ async def run_due_checks():
         acquired = await redis_client.set("scheduler:master_lock", "locked", nx=True, ex=8)
         if not acquired:
             return  # Another worker is already executing this tick
-    except Exception:
-        pass  # Redis unavailable -> fail-open locally
+    except Exception as exc:
+        if getattr(settings, "environment", "development") == "production":
+            logger.error(
+                f"Redis unavailable for scheduler master lock in production ({type(exc).__name__}); "
+                "skipping tick to prevent duplicate multi-instance monitoring jobs."
+            )
+            return
+        logger.warning(f"Redis unavailable for scheduler master lock ({type(exc).__name__}); running locally in non-production mode.")
 
     db = SessionLocal()
     due_api_ids = []

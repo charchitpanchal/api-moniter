@@ -39,6 +39,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      PORT: "8000"
       DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@postgres:5432/api_monitor
       REDIS_URL: redis://redis:6379/0
       APP_NAME: ${APP_NAME}

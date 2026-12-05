@@ -2,7 +2,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.core.config import settings
 
-engine = create_engine(settings.database_url, echo=False, future=True)
+
+def normalize_database_url(url: str) -> str:
+    """Normalizes Render-style postgres:// URLs for SQLAlchemy 2.0 + psycopg2."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
+engine = create_engine(normalize_database_url(settings.database_url), echo=False, future=True, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

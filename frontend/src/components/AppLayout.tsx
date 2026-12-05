@@ -47,9 +47,6 @@ export default function AppLayout({ children, onOpenAddModal }: AppLayoutProps) 
     const path = location.pathname;
     if (path === "/dashboard") return "Overview Dashboard";
     if (path.startsWith("/monitors")) return "API Monitors";
-    if (path.startsWith("/repositories")) return "GitHub Repositories";
-    if (path === "/discovery") return "API Discovery Inventory";
-    if (path.startsWith("/discovery/")) return "Endpoint Contract & Config";
     if (path.startsWith("/incidents")) return "Incidents & Outages";
     if (path.startsWith("/ai-insights")) return "AI Insights & Anomalies";
     if (path.startsWith("/notifications")) return "Notification Center";

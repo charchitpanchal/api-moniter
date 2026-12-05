@@ -17,9 +17,6 @@ const MonitoredApis = lazy(() => import("./pages/MonitoredApis"));
 const ApiDetail = lazy(() => import("./pages/ApiDetail"));
 const Incidents = lazy(() => import("./pages/Incidents"));
 const AiInsights = lazy(() => import("./pages/AiInsights"));
-const Repositories = lazy(() => import("./pages/Repositories"));
-const ApiDiscovery = lazy(() => import("./pages/ApiDiscovery"));
-const EndpointDetail = lazy(() => import("./pages/EndpointDetail"));
 const NotificationCenter = lazy(() => import("./pages/NotificationCenter"));
 const Settings = lazy(() => import("./pages/Settings"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
@@ -145,30 +142,6 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <AiInsights />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/repositories"
-          element={
-            <ProtectedRoute>
-              <Repositories />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/discovery"
-          element={
-            <ProtectedRoute>
-              <ApiDiscovery />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/discovery/:id"
-          element={
-            <ProtectedRoute>
-              <EndpointDetail />
             </ProtectedRoute>
           }
         />

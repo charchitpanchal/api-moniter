@@ -36,3 +36,22 @@ def test_mask_headers_for_display():
     assert masked["Accept"] == "text/html"
     assert "super_secret" not in masked["Authorization"]
     assert "live_key" not in masked["X-Api-Key"]
+
+
+def test_production_requires_explicit_valid_encryption_key(monkeypatch):
+    import pytest
+    from cryptography.fernet import Fernet
+    from app.core.config import settings
+    from app.core.encryption import validate_encryption_config
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "encryption_key", "")
+    with pytest.raises(RuntimeError, match="ENCRYPTION_KEY must be explicitly configured"):
+        validate_encryption_config()
+
+    monkeypatch.setattr(settings, "encryption_key", "not-a-valid-fernet-key")
+    with pytest.raises(RuntimeError, match="Invalid ENCRYPTION_KEY"):
+        validate_encryption_config()
+
+    monkeypatch.setattr(settings, "encryption_key", Fernet.generate_key().decode("utf-8"))
+    validate_encryption_config()

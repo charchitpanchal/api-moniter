@@ -271,9 +271,22 @@ async def authenticate_google_user(
     except Exception as e:
         logger.warning(f"Google tokeninfo validation failed: {e}")
 
-    # Fallback for local testing / mock simulation
+    # Verify Google ID token audience and email verification for real tokens
+    if google_data:
+        if settings.google_client_id and google_data.get("aud") != settings.google_client_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google OAuth token audience mismatch.",
+            )
+        if str(google_data.get("email_verified", "")).lower() != "true":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google account email is not verified.",
+            )
+
+    # Simulated token fallback strictly for automated test environment only
     if not google_data:
-        if credential.startswith("simulated_google_token:"):
+        if settings.environment == "test" and credential.startswith("simulated_google_token:"):
             parts = credential.split(":")
             google_data = {
                 "name": parts[1] if len(parts) > 1 else "Google User",

@@ -10,24 +10,35 @@ logger = logging.getLogger("core.encryption")
 
 def _get_fernet_key() -> bytes:
     """
-    Derives a 32-byte URL-safe base64-encoded key for Fernet.
-    If `settings.encryption_key` is provided and valid base64 Fernet key, uses it directly.
-    Otherwise, derives deterministically from `jwt_secret_key` using SHA-256.
+    Loads and validates a 32-byte URL-safe base64-encoded key for Fernet.
+    In production (`ENVIRONMENT=production`), an explicit valid `ENCRYPTION_KEY` is required.
+    In non-production environments, falls back to deriving deterministically from `JWT_SECRET_KEY`.
     """
     raw_key = getattr(settings, "encryption_key", "")
     if raw_key:
         try:
-            # Validate if it's already a valid Fernet key
             key_bytes = raw_key.encode("utf-8")
-            if len(base64.urlsafe_b64decode(key_bytes)) == 32:
-                return key_bytes
-        except Exception:
-            pass
+            Fernet(key_bytes)  # Validates URL-safe base64 and 32-byte length
+            return key_bytes
+        except Exception as e:
+            raise RuntimeError(
+                "Invalid ENCRYPTION_KEY: must be a valid 32-byte URL-safe base64-encoded Fernet key."
+            ) from e
 
-    # Deterministic fallback derivation from jwt_secret_key
+    if getattr(settings, "environment", "development") == "production":
+        raise RuntimeError(
+            "ENCRYPTION_KEY must be explicitly configured in production."
+        )
+
+    # Non-production deterministic fallback derivation from jwt_secret_key
     seed = (getattr(settings, "jwt_secret_key", "") or "default-saas-encryption-secret").encode("utf-8")
     digest = hashlib.sha256(seed).digest()
     return base64.urlsafe_b64encode(digest)
+
+
+def validate_encryption_config() -> None:
+    """Validates encryption key configuration at startup (fails fast in production)."""
+    _get_fernet_key()
 
 
 _fernet_instance: Fernet | None = None

@@ -31,14 +31,6 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
-    # GitHub App & API Discovery Configuration
-    github_app_id: str = ""
-    github_app_private_key: str = ""
-    github_webhook_secret: str = ""
-    github_app_slug: str = ""
-    github_client_id: str = ""
-    github_client_secret: str = ""
-
     model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 
 

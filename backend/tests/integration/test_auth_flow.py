@@ -182,3 +182,13 @@ def test_google_oauth_registration_and_login(client):
     assert data["user"]["is_verified"] is True
     assert "refresh_token" in res.cookies
     assert "XSRF-TOKEN" in res.cookies
+
+
+def test_google_oauth_rejects_simulated_token_in_production(client, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "environment", "production")
+    res = client.post(
+        "/api/auth/google",
+        json={"credential": "simulated_google_token:Attacker:admin@example.com"},
+    )
+    assert res.status_code == 400

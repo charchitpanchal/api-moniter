@@ -10,8 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Zap,
-  GitBranch,
-  Radar,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 
@@ -28,8 +26,6 @@ export default function Sidebar({ isMobileOpen = false, onMobileClose, unreadCou
   const navItems = [
     { name: "Overview", path: "/dashboard", icon: LayoutDashboard },
     { name: "Monitors", path: "/monitors", icon: Activity },
-    { name: "Repositories", path: "/repositories", icon: GitBranch },
-    { name: "API Discovery", path: "/discovery", icon: Radar },
     { name: "Incidents", path: "/incidents", icon: AlertTriangle },
     { name: "AI Insights", path: "/ai-insights", icon: Brain },
     { name: "Notifications", path: "/notifications", icon: Bell, badge: unreadCount > 0 ? unreadCount : undefined },

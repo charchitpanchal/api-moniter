@@ -8,20 +8,6 @@ from app.models.auth_token import EmailVerificationToken, PasswordResetToken
 from app.models.revoked_token import RevokedToken
 from app.models.audit_log import AuditLog
 from app.models.notification import Notification, NotificationType, NotificationPreference
-from app.models.discovery import (
-    GitHubInstallation,
-    ConnectedRepository,
-    DeploymentEnvironment,
-    RepositoryScan,
-    DiscoveredEndpoint,
-    EndpointVersion,
-    EndpointMonitorLink,
-    WebhookDelivery,
-    ScanStatus,
-    DiscoveryMethod,
-    ConfidenceLevel,
-    EndpointChangeType,
-)
 
 __all__ = [
     "User",
@@ -39,16 +25,4 @@ __all__ = [
     "Notification",
     "NotificationType",
     "NotificationPreference",
-    "GitHubInstallation",
-    "ConnectedRepository",
-    "DeploymentEnvironment",
-    "RepositoryScan",
-    "DiscoveredEndpoint",
-    "EndpointVersion",
-    "EndpointMonitorLink",
-    "WebhookDelivery",
-    "ScanStatus",
-    "DiscoveryMethod",
-    "ConfidenceLevel",
-    "EndpointChangeType",
 ]

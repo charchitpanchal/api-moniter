@@ -1,5 +1,6 @@
 import uuid
 import time
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,15 +8,19 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.api.routes import auth, monitored_apis, incidents, notifications, repositories, discovery, github_integrations
+from app.core.encryption import validate_encryption_config
+from app.api.routes import auth, monitored_apis, incidents, notifications
 from app.monitoring.scheduler import start_scheduler, stop_scheduler
 from app.exceptions.handlers import register_exception_handlers
 from app.db.database import SessionLocal
 from app.cache.client import redis_client
 
+logger = logging.getLogger("app.main")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_encryption_config()
     start_scheduler()
     yield
     stop_scheduler()
@@ -74,9 +79,6 @@ app.include_router(auth.router)
 app.include_router(monitored_apis.router)
 app.include_router(incidents.router)
 app.include_router(notifications.router)
-app.include_router(repositories.router)
-app.include_router(discovery.router)
-app.include_router(github_integrations.router)
 
 
 @app.get("/health", tags=["Health"])
@@ -92,25 +94,35 @@ async def readiness_check():
     by confirming PostgreSQL and Redis are reachable.
     """
     checks = {"database": False, "redis": False}
+    errors: dict[str, str] = {}
 
+    db = None
     try:
         db = SessionLocal()
         db.execute(text("SELECT 1"))
-        db.close()
         checks["database"] = True
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(f"Readiness database check failed: {type(exc).__name__}: {exc}")
+        errors["database"] = f"{type(exc).__name__}: database connection failed"
+    finally:
+        if db is not None:
+            db.close()
 
     try:
         await redis_client.ping()
         checks["redis"] = True
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(f"Readiness Redis check failed: {type(exc).__name__}: {exc}")
+        errors["redis"] = f"{type(exc).__name__}: {str(exc) or 'redis connection failed'}"
 
     all_ready = all(checks.values())
     status_code = 200 if all_ready else 503
 
+    payload: dict = {"ready": all_ready, "checks": checks}
+    if errors:
+        payload["errors"] = errors
+
     return JSONResponse(
         status_code=status_code,
-        content={"ready": all_ready, "checks": checks},
+        content=payload,
     )
