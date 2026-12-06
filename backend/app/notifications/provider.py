@@ -158,9 +158,53 @@ class EmailNotifier(NotificationProvider):
             logger.error(f"Resend email send failed to {to_email}: {e}")
             return False, err
 
+    async def _send_via_brevo(
+        self, to_email: str, subject: str, text_content: str, html_content: str | None = None
+    ) -> tuple[bool, str]:
+        sender_email = settings.brevo_from_email or settings.smtp_from or settings.smtp_user
+        if not sender_email:
+            msg = "BREVO_FROM_EMAIL (or SMTP_FROM/SMTP_USER) must be set to a verified Brevo sender email."
+            logger.warning(msg)
+            return False, msg
+
+        payload: dict = {
+            "sender": {
+                "name": settings.brevo_from_name or settings.app_name,
+                "email": sender_email,
+            },
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_content,
+        }
+        if html_content:
+            payload["htmlContent"] = html_content
+
+        try:
+            async with httpx.AsyncClient(timeout=12) as client:
+                resp = await client.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={
+                        "api-key": settings.brevo_api_key,
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                    json=payload,
+                )
+            if resp.status_code in (200, 201, 202):
+                return True, "Email delivered via Brevo HTTPS API."
+            err = f"Brevo API error ({resp.status_code}): {resp.text[:300]}"
+            logger.error(err)
+            return False, err
+        except Exception as e:
+            err = f"Brevo HTTPS delivery error: {str(e)}"
+            logger.error(f"Brevo email send failed to {to_email}: {e}")
+            return False, err
+
     async def _send_email_async(
         self, to_email: str, subject: str, text_content: str, html_content: str | None = None
     ) -> tuple[bool, str]:
+        if settings.brevo_api_key:
+            return await self._send_via_brevo(to_email, subject, text_content, html_content)
         if settings.resend_api_key:
             return await self._send_via_resend(to_email, subject, text_content, html_content)
         return await asyncio.to_thread(

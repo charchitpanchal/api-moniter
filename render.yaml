@@ -65,6 +65,10 @@ services:
         sync: false
       - key: RESEND_FROM
         value: "API Monitor <onboarding@resend.dev>"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
       - key: AI_PROVIDER
         value: groq
       - key: AI_API_KEY

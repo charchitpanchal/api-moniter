@@ -57,3 +57,22 @@ async def test_email_notifier_uses_resend_https_when_configured(monkeypatch):
         assert res["status"] == "ACCEPTED"
         assert "Resend" in res["message"]
         mock_post.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_email_notifier_uses_brevo_https_when_configured(monkeypatch):
+    from app.notifications.provider import EmailNotifier
+
+    monkeypatch.setattr(settings, "brevo_api_key", "xkeysib-test-123")
+    monkeypatch.setattr(settings, "brevo_from_email", "sender@example.com")
+
+    class FakeResp:
+        status_code = 201
+        text = '{"messageId":"<msg-123>"}'
+
+    with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=FakeResp())) as mock_post:
+        notifier = EmailNotifier()
+        res = await notifier.send_test_email("recipient@example.com")
+        assert res["status"] == "ACCEPTED"
+        assert "Brevo" in res["message"]
+        mock_post.assert_called_once()
