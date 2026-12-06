@@ -126,9 +126,43 @@ class EmailNotifier(NotificationProvider):
             logger.error(f"Email send failed to {to_email}: {e}")
             return False, err
 
+    async def _send_via_resend(
+        self, to_email: str, subject: str, text_content: str, html_content: str | None = None
+    ) -> tuple[bool, str]:
+        sender = settings.resend_from or "API Monitor <onboarding@resend.dev>"
+        payload: dict = {
+            "from": sender,
+            "to": [to_email],
+            "subject": subject,
+            "text": text_content,
+        }
+        if html_content:
+            payload["html"] = html_content
+        try:
+            async with httpx.AsyncClient(timeout=12) as client:
+                resp = await client.post(
+                    "https://api.resend.com/emails",
+                    headers={
+                        "Authorization": f"Bearer {settings.resend_api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                )
+            if resp.status_code in (200, 201):
+                return True, "Email delivered via Resend HTTPS API."
+            err = f"Resend API error ({resp.status_code}): {resp.text[:300]}"
+            logger.error(err)
+            return False, err
+        except Exception as e:
+            err = f"Resend HTTPS delivery error: {str(e)}"
+            logger.error(f"Resend email send failed to {to_email}: {e}")
+            return False, err
+
     async def _send_email_async(
         self, to_email: str, subject: str, text_content: str, html_content: str | None = None
     ) -> tuple[bool, str]:
+        if settings.resend_api_key:
+            return await self._send_via_resend(to_email, subject, text_content, html_content)
         return await asyncio.to_thread(
             self._send_email_blocking, to_email, subject, text_content, html_content
         )

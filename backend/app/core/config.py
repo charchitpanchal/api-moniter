@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    resend_api_key: str = ""
+    resend_from: str = "API Monitor <onboarding@resend.dev>"
     notify_email_to: str = ""
     slack_webhook_url: str = ""
     encryption_key: str = ""

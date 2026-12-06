@@ -38,3 +38,22 @@ def test_normalize_database_url_for_render_postgres():
     assert normalize_database_url("postgresql://user:pass@host:5432/db") == "postgresql+psycopg2://user:pass@host:5432/db"
     assert normalize_database_url("postgresql+psycopg2://user:pass@host:5432/db") == "postgresql+psycopg2://user:pass@host:5432/db"
     assert normalize_database_url("sqlite:///./test.db") == "sqlite:///./test.db"
+
+
+@pytest.mark.asyncio
+async def test_email_notifier_uses_resend_https_when_configured(monkeypatch):
+    from app.notifications.provider import EmailNotifier
+
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_123")
+    monkeypatch.setattr(settings, "resend_from", "API Monitor <onboarding@resend.dev>")
+
+    class FakeResp:
+        status_code = 200
+        text = '{"id":"email_123"}'
+
+    with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=FakeResp())) as mock_post:
+        notifier = EmailNotifier()
+        res = await notifier.send_test_email("user@example.com")
+        assert res["status"] == "ACCEPTED"
+        assert "Resend" in res["message"]
+        mock_post.assert_called_once()
